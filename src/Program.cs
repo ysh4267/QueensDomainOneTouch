@@ -15,7 +15,8 @@ namespace QueensDomainOneTouch
 
             var at = Array.IndexOf(args, "--path");
             var path = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
-            Application.Run(new MainForm(path, !args.Contains("--no-korean"), !args.Contains("--no-coop"), args.Contains("--start")));
+            Application.Run(new MainForm(path,
+                !args.Contains("--no-korean"), !args.Contains("--no-coop"), !args.Contains("--no-share"), args.Contains("--start")));
         }
     }
 }

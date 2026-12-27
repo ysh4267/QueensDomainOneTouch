@@ -32,6 +32,8 @@ namespace QueensDomainOneTouch
         const string Settings = Win64 + "ue4ss/UE4SS-settings.ini";
         const string CoopProxy = Win64 + "xinput1_3.dll";
         const string CoopDll = Win64 + "KnightsDomain/KnightsDomain.dll";
+        const string Ue4ss = Win64 + "ue4ss/UE4SS.dll";
+        const string ShareRoot = Win64 + "ue4ss/Mods/";
         const string BackupRoot = "_OneTouch_backup";
 
         readonly string game;
@@ -52,9 +54,11 @@ namespace QueensDomainOneTouch
             return found.Length > 0;
         }
 
-        public async Task Run(bool korean, bool coop)
+        public async Task Run(bool korean, bool coop, bool share)
         {
             CheckReady();
+            if (share && !((korean || File.Exists(Full(Ue4ss))) && (coop || File.Exists(Full(CoopDll)))))
+                throw new SetupException("공유 애드온은 한글패치와 코옵 모드가 모두 있어야 동작합니다. 세 항목을 함께 체크해 주세요.");
 
             // 게임 폴더는 필요한 파일을 모두 받아 확인한 뒤에 한 번에 바꾼다
             KoreanPackage pack = null;
@@ -89,7 +93,7 @@ namespace QueensDomainOneTouch
             progress(90);
             CheckReady();   // 받는 동안 게임을 켰을 수 있다
             log("게임 폴더에 설치 중...");
-            Install(pack, mods);
+            Install(pack, mods, share ? ShareFiles() : null);
             progress(100);
         }
 
@@ -146,8 +150,23 @@ namespace QueensDomainOneTouch
             }
         }
 
+        /// <summary>이 저장소에서 만든 공유 애드온. 프로그램 안에 들어 있다.</summary>
+        public static Dictionary<string, byte[]> ShareFiles()
+        {
+            var files = new Dictionary<string, byte[]>();
+            var asm = typeof(Installer).Assembly;
+            foreach (var name in asm.GetManifestResourceNames().Where(n => n.StartsWith("QDCoopShare/", StringComparison.Ordinal)))
+                using (var s = asm.GetManifestResourceStream(name))
+                using (var m = new MemoryStream())
+                {
+                    s.CopyTo(m);
+                    files[ShareRoot + name] = m.ToArray();
+                }
+            return files;
+        }
+
         /// <summary>바꿀 내용을 모두 정한 다음 적용한다. 충돌이 있으면 아무것도 바꾸기 전에 멈춘다.</summary>
-        public void Install(KoreanPackage korean, IReadOnlyList<KeyValuePair<RemoteFile, byte[]>> mods)
+        public void Install(KoreanPackage korean, IReadOnlyList<KeyValuePair<RemoteFile, byte[]>> mods, Dictionary<string, byte[]> share)
         {
             var changes = new Dictionary<string, byte[]>();   // 값이 null 이면 삭제
             var backups = new List<string>();
@@ -225,6 +244,10 @@ namespace QueensDomainOneTouch
                     log("주의: 따로 설치한 UE4SS가 있습니다. 코옵에서 적 동기화가 안 되면 UE4SS-settings.ini의 HookProcessLocalScriptFunction을 0으로 바꿔 주세요.");
             }
 
+            if (share != null)
+                foreach (var kv in share)
+                    if (HashOf(kv.Key) != Sources.Hash(kv.Value)) changes[kv.Key] = kv.Value;
+
             if (backups.Count > 0)
             {
                 var dir = BackupRoot + "/" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "/";
@@ -236,6 +259,7 @@ namespace QueensDomainOneTouch
 
             if (korean != null) log($"한글패치 {korean.Source.Version} 설치 완료");
             if (mods.Count > 0) log($"코옵 모드 {mods[0].Key.Version} 설치 완료");
+            if (share != null) log("공유 애드온 설치 완료");
             if (coopAfter && File.Exists(Full(Settings)) && (korean != null || old.ContainsKey(Settings)))
                 log("한글패치와 코옵 모드의 충돌 방지 설정 완료");
         }

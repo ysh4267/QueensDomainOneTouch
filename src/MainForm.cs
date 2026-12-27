@@ -16,29 +16,32 @@ namespace QueensDomainOneTouch
         readonly Label found = new Label { AutoSize = true };
         readonly CheckBox korean = new CheckBox { Text = "한글패치 (한글패치스튜디오)", AutoSize = true };
         readonly CheckBox coop = new CheckBox { Text = "코옵 모드 (Co-op Anything, 원작 Mangolotis)", AutoSize = true };
+        readonly CheckBox share = new CheckBox { Text = "공유 애드온 시험판: 경험치, 소모품, 돈, 상자 열쇠도 함께 (위 둘 다 필요)", AutoSize = true };
         readonly Button install = new Button { Text = "한 번에 설치", Dock = DockStyle.Fill };
         readonly ProgressBar bar = new ProgressBar { Dock = DockStyle.Fill };
         readonly TextBox output = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, AccessibleName = "진행 내용" };
         bool busy;
 
-        public MainForm(string startPath, bool withKorean, bool withCoop, bool startNow)
+        public MainForm(string startPath, bool withKorean, bool withCoop, bool withShare, bool startNow)
         {
             Text = "퀸즈 도메인 원터치 설치";
             Font = new Font("맑은 고딕", 9f);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(640, 430);
-            MinimumSize = new Size(520, 400);
+            ClientSize = new Size(640, 456);
+            MinimumSize = new Size(520, 426);
             StartPosition = FormStartPosition.CenterScreen;
             install.Font = new Font(Font.FontFamily, 12f, FontStyle.Bold);
             korean.Checked = withKorean;
             coop.Checked = withCoop;
+            share.Checked = withShare;
 
             BuildLayout();
 
             path.TextChanged += (s, e) => UpdateState();
             korean.CheckedChanged += (s, e) => UpdateState();
             coop.CheckedChanged += (s, e) => UpdateState();
+            share.CheckedChanged += (s, e) => UpdateState();
             browse.Click += (s, e) => Browse();
             detect.Click += (s, e) => Detect();
             install.Click += async (s, e) => await Install();
@@ -55,18 +58,18 @@ namespace QueensDomainOneTouch
 
         void BuildLayout()
         {
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 8, Padding = new Padding(14) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 9, Padding = new Padding(14) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            for (var i = 0; i < 5; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            for (var i = 0; i < 6; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             path.Margin = new Padding(3, 5, 3, 3);
             found.Margin = new Padding(3, 2, 3, 12);
-            coop.Margin = new Padding(3, 3, 3, 10);
+            share.Margin = new Padding(3, 3, 3, 10);
             output.BackColor = SystemColors.Window;
 
             grid.Controls.Add(new Label { Text = "게임 폴더", AutoSize = true }, 0, 0);
@@ -76,9 +79,10 @@ namespace QueensDomainOneTouch
             AddWide(grid, found, 2);
             AddWide(grid, korean, 3);
             AddWide(grid, coop, 4);
-            AddWide(grid, install, 5);
-            AddWide(grid, bar, 6);
-            AddWide(grid, output, 7);
+            AddWide(grid, share, 5);
+            AddWide(grid, install, 6);
+            AddWide(grid, bar, 7);
+            AddWide(grid, output, 8);
             Controls.Add(grid);
             ActiveControl = install;
         }
@@ -119,8 +123,8 @@ namespace QueensDomainOneTouch
                 : string.Equals(dir, path.Text.Trim(), StringComparison.OrdinalIgnoreCase) ? "게임을 확인했습니다."
                 : "게임을 확인했습니다: " + dir;
             found.ForeColor = dir == null ? Color.Firebrick : Color.SeaGreen;
-            install.Enabled = !busy && dir != null && (korean.Checked || coop.Checked);
-            path.Enabled = browse.Enabled = detect.Enabled = korean.Enabled = coop.Enabled = !busy;
+            install.Enabled = !busy && dir != null && (korean.Checked || coop.Checked || share.Checked);
+            path.Enabled = browse.Enabled = detect.Enabled = korean.Enabled = coop.Enabled = share.Enabled = !busy;
         }
 
         async Task Install()
@@ -128,6 +132,7 @@ namespace QueensDomainOneTouch
             var dir = GameLocator.Normalize(path.Text);
             var withKorean = korean.Checked;
             var withCoop = coop.Checked;
+            var withShare = share.Checked;
             busy = true;
             UpdateState();
             output.Clear();
@@ -138,7 +143,7 @@ namespace QueensDomainOneTouch
             Exception error = null;
             try
             {
-                await Task.Run(() => new Installer(dir, ((IProgress<string>)log).Report, ((IProgress<int>)progress).Report).Run(withKorean, withCoop));
+                await Task.Run(() => new Installer(dir, ((IProgress<string>)log).Report, ((IProgress<int>)progress).Report).Run(withKorean, withCoop, withShare));
             }
             catch (Exception e) { error = e; }
 
@@ -155,9 +160,10 @@ namespace QueensDomainOneTouch
                 Log("");
                 Log("모두 끝났습니다. 스팀에서 게임을 실행하세요.");
                 if (withCoop) Log("코옵: 메인 메뉴의 Co-op에서 로비를 만들고 스팀 친구를 초대합니다. 같이 하는 사람 모두 이 모드가 필요합니다.");
+                if (withShare) Log("공유 애드온: 같이 하는 사람 모두 설치해야 서로 나눠집니다.");
                 MessageBox.Show(this, "설치가 끝났습니다.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-            else if (error is NeedAdminException) RestartAsAdmin(dir, withKorean, withCoop);
+            else if (error is NeedAdminException) RestartAsAdmin(dir, withKorean, withCoop, withShare);
             else
             {
                 bar.Value = 0;
@@ -167,14 +173,15 @@ namespace QueensDomainOneTouch
             }
         }
 
-        void RestartAsAdmin(string dir, bool withKorean, bool withCoop)
+        void RestartAsAdmin(string dir, bool withKorean, bool withCoop, bool withShare)
         {
             Log("이 폴더에 설치하려면 관리자 권한이 필요합니다.");
             var answer = MessageBox.Show(this, "이 폴더에 설치하려면 관리자 권한이 필요합니다.\n관리자 권한으로 다시 실행할까요?", Text,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return;
 
-            var args = $"--path \"{dir.TrimEnd('\\')}\" --start" + (withKorean ? "" : " --no-korean") + (withCoop ? "" : " --no-coop");
+            var args = $"--path \"{dir.TrimEnd('\\')}\" --start" + (withKorean ? "" : " --no-korean") + (withCoop ? "" : " --no-coop")
+                     + (withShare ? "" : " --no-share");
             try
             {
                 Process.Start(new ProcessStartInfo(Application.ExecutablePath, args) { Verb = "runas", UseShellExecute = true })?.Dispose();
